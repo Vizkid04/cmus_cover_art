@@ -1,6 +1,7 @@
 use std::env;
 use std::fs;
 use std::path::Path;
+use std::process::Command; // New import
 use std::time::{SystemTime, UNIX_EPOCH};
 
 mod util;
@@ -25,6 +26,10 @@ fn main() {
 	if status != "playing" || file_path.is_empty() {
 		return;
 	}
+
+	let _ = Command::new("/home/vizkid/Documents/Projects/music-brain/target/release/update_queue")
+		.arg(file_path)
+		.status();
 
 	let exe_path = env::current_exe().unwrap();
 	let base_dir = exe_path.parent().unwrap();
