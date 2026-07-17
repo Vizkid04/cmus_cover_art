@@ -1,65 +1,54 @@
+mod util;
+use util::{extract_cover, write_metadata, CACHE_DIR, COVER_PATH, FALLBACK_IMAGE, TrackInfo};
 use std::env;
 use std::fs;
 use std::path::Path;
-use std::process::Command; // New import
-use std::time::{SystemTime, UNIX_EPOCH};
-
-mod util;
+use std::process::Command;
 
 fn main() {
-	let args: Vec<String> = env::args().collect();
+    let _ = fs::create_dir_all(CACHE_DIR);
+    let args: Vec<String> = env::args().collect();
+    let mut info = TrackInfo::default();
+    
+    for chunk in args[1..].chunks_exact(2) {
+        match chunk[0].as_str() {
+            "status"   => info.status = chunk[1].clone(),
+            "file"     => info.file = chunk[1].clone(),
+            "title"    => info.title = chunk[1].clone(),
+            "artist"   => info.artist = chunk[1].clone(),
+            "album"    => info.album = chunk[1].clone(),
+            "duration" => info.duration = chunk[1].clone(),
+            _ => {}
+        }
+    }
 
-	let mut status = "";
-	let mut file_path = "";
+    if info.status == "playing" && !info.file.is_empty() {
+        let _ = Command::new("/home/vizkid/Documents/Projects/music-brain/target/release/update_queue")
+            .arg(&info.file)
+            .status();
+    }
 
-	let mut i = 0;
-	while i + 1 < args.len() {
-		if args[i] == "status" {
-			status = &args[i + 1];
-		}
-		if args[i] == "file" {
-			file_path = &args[i + 1];
-		}
-		i += 1;
-	}
+    let mut cover_resolved = false;
+    if !info.file.is_empty() {
+        if extract_cover(&info.file) {
+            cover_resolved = true;
+        } else if let Some(file_dir) = Path::new(&info.file).parent() {
+            let cover_jpg = file_dir.join("cover.jpg");
+            let folder_jpg = file_dir.join("folder.jpg");
 
-	if status != "playing" || file_path.is_empty() {
-		return;
-	}
+            if cover_jpg.exists() {
+                let _ = fs::copy(cover_jpg, COVER_PATH);
+                cover_resolved = true;
+            } else if folder_jpg.exists() {
+                let _ = fs::copy(folder_jpg, COVER_PATH);
+                cover_resolved = true;
+            }
+        }
+    }
 
-	let _ = Command::new("/home/vizkid/Documents/Projects/music-brain/target/release/update_queue")
-		.arg(file_path)
-		.status();
+    if !cover_resolved {
+        let _ = fs::copy(FALLBACK_IMAGE, COVER_PATH);
+    }
 
-	let exe_path = env::current_exe().unwrap();
-	let base_dir = exe_path.parent().unwrap();
-	let covers_dir = base_dir.join(".cover");
-
-	fs::create_dir_all(&covers_dir).ok();
-	for entry in fs::read_dir(&covers_dir).unwrap().flatten() {
-		fs::remove_file(entry.path()).ok();
-	}
-
-	let timestamp = SystemTime::now()
-		.duration_since(UNIX_EPOCH)
-		.unwrap()
-		.as_secs()
-		.to_string();
-
-	let cover_file = covers_dir.join(format!("{}.jpg", timestamp));
-	let cover_file_str = cover_file.to_str().unwrap();
-
-	if util::extract_cover(file_path, cover_file_str) {
-		return;
-	}
-
-	let file_dir = Path::new(file_path).parent().unwrap();
-	let cover_jpg = file_dir.join("cover.jpg");
-	let folder_jpg = file_dir.join("folder.jpg");
-
-	if cover_jpg.exists() {
-		fs::copy(cover_jpg, cover_file).ok();
-	} else if folder_jpg.exists() {
-		fs::copy(folder_jpg, cover_file).ok();
-	}
+    write_metadata(&info);
 }

@@ -1,95 +1,42 @@
-use std::{
-	fs,
-	path::Path,
-	process::{Command, Stdio},
-	thread,
-	time::Duration,
-};
-
-const COVERS_DIR: &str =
-	"/home/vizkid/.config/cmus/cmus_cover_art/target/release/.cover";
-
-const FALLBACK_IMAGE: &str =
-	"/home/vizkid/.config/cmus/cmus_cover_art/Violet_Evergarden.jpg";
-
-const IMAGE_VIEWER: &str =
-	"kitten icat --place=65x60@3x1 --stdin=yes";
-
-fn kill_child_processes() {
-	let _ = Command::new("pkill")
-		.arg("-TERM")
-		.arg("-P")
-		.arg(std::process::id().to_string())
-		.status();
-}
+mod util;
+use util::{show_image, read_metadata, CACHE_DIR, COVER_PATH, METADATA_PATH};
+use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use std::path::Path;
+use std::process::Command;
+use std::sync::mpsc::channel;
 
 fn clear_screen() {
-	let _ = Command::new("clear").status();
+    let _ = Command::new("clear").status();
 }
 
-fn list_cover(covers: &Path) -> Option<String> {
-	let mut entries = fs::read_dir(covers).ok()?;
-	let entry = entries.next()?.ok()?;
-	Some(entry.file_name().to_string_lossy().to_string())
-}
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    clear_screen();
+    
+    let initial_meta = read_metadata();
+    let mut last_track_id = format!("{}{}", initial_meta.file, initial_meta.status);
+    show_image(COVER_PATH);
 
-fn show_image(path: &str) {
-	let mut parts = IMAGE_VIEWER.split_whitespace();
-	let cmd = parts.next().unwrap();
-	let args: Vec<_> = parts.collect();
+    let (tx, rx) = channel();
+    let mut watcher = RecommendedWatcher::new(
+        move |res| { let _ = tx.send(res); },
+        Config::default()
+    )?;
+    
+    watcher.watch(Path::new(CACHE_DIR), RecursiveMode::NonRecursive)?;
 
-	let mut magick_process = Command::new("magick")
-		.arg(path)
-		.arg("-resize")
-		.arg("800x800!")
-		.arg("png:-")
-		.stdout(Stdio::piped())
-		.spawn()
-		.expect("failed to execute magick");
-
-	if let Some(stdout) = magick_process.stdout.take() {
-		let _ = Command::new(cmd)
-			.args(args)
-			.stdin(stdout)
-			.stdout(Stdio::inherit())
-			.stderr(Stdio::inherit())
-			.status();
-	}
-
-	let _ = magick_process.wait();
-}
-
-fn main() {
-	let covers = Path::new(COVERS_DIR);
-
-	let mut previous = String::new();
-	let mut first = false;
-
-	clear_screen();
-
-	loop {
-		let current = list_cover(covers).unwrap_or_default();
-
-		if current != previous {
-			kill_child_processes();
-			clear_screen();
-
-			if !current.is_empty() {
-				show_image(&format!("{}/{}", COVERS_DIR, current));
-				previous = current.clone();
-			} else {
-				show_image(FALLBACK_IMAGE);
-				previous.clear();
-			}
-		}
-
-		if !first && current.is_empty() {
-			kill_child_processes();
-			clear_screen();
-			show_image(FALLBACK_IMAGE);
-			first = true;
-		}
-
-		thread::sleep(Duration::from_secs(1));
-	}
+    for event in rx.into_iter().flatten() {
+        if event.paths.iter().any(|p| p == Path::new(METADATA_PATH))
+            && matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_))
+        {
+            let current_meta = read_metadata();
+            let current_track_id = format!("{}{}", current_meta.file, current_meta.status);
+            
+            if current_track_id != last_track_id {
+                last_track_id = current_track_id;
+                clear_screen();
+                show_image(COVER_PATH);
+            }
+        }
+    }
+    Ok(())
 }

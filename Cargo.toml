@@ -11,4 +11,11 @@ path = "src/observe.rs"
 name = "display"
 path = "src/display.rs"
 
+[[bin]]
+name = "mpris"
+path = "src/mpris.rs"
+
 [dependencies]
+tokio = { version = "1", features = ["full"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+notify = "8"
