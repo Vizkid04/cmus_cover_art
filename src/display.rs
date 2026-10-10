@@ -1,5 +1,5 @@
 mod util;
-use util::{show_image, read_metadata, CACHE_DIR, COVER_PATH, METADATA_PATH};
+use util::{show_image, read_metadata, CACHE_DIR, METADATA_PATH};
 use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::path::Path;
 use std::process::Command;
@@ -14,7 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     let initial_meta = read_metadata();
     let mut last_track_id = format!("{}{}", initial_meta.file, initial_meta.status);
-    show_image(COVER_PATH);
+    show_image(&initial_meta.cover);
 
     let (tx, rx) = channel();
     let mut watcher = RecommendedWatcher::new(
@@ -34,7 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if current_track_id != last_track_id {
                 last_track_id = current_track_id;
                 clear_screen();
-                show_image(COVER_PATH);
+                show_image(&current_meta.cover);
             }
         }
     }

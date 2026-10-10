@@ -1,11 +1,13 @@
 mod util;
-use util::{read_metadata, METADATA_PATH, CACHE_DIR, COVER_PATH, TrackInfo};
+use util::{read_metadata, METADATA_PATH, CACHE_DIR, TrackInfo};
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use zbus::{interface, connection, zvariant::Value};
+use zbus::{interface, connection, zvariant::{ObjectPath, Value}};
 use notify::{Watcher, RecommendedWatcher, Config, RecursiveMode, EventKind};
 
 struct MprisRoot;
@@ -40,7 +42,16 @@ impl MprisPlayer {
     async fn metadata(&self) -> HashMap<String, Value<'static>> {
         let s = self.state.read().await;
         let mut m = HashMap::new();
-        m.insert("mpris:trackid".to_string(), Value::from("/org/cmus/track/0"));
+        
+        let track_hash = {
+            let mut hasher = DefaultHasher::new();
+            s.file.hash(&mut hasher);
+            hasher.finish()
+        };
+        let path_str = format!("/org/cmus/track/{:x}", track_hash);
+        if let Ok(obj_path) = ObjectPath::try_from(path_str) {
+            m.insert("mpris:trackid".to_string(), Value::from(obj_path));
+        }
         
         if !s.title.is_empty() { m.insert("xesam:title".to_string(), Value::from(s.title.clone())); }
         if !s.artist.is_empty() { m.insert("xesam:artist".to_string(), Value::from(vec![s.artist.clone()])); }
@@ -53,8 +64,8 @@ impl MprisPlayer {
             }
         }
         
-        if Path::new(COVER_PATH).exists() {
-            m.insert("mpris:artUrl".to_string(), Value::from(format!("file://{}", COVER_PATH)));
+        if Path::new(&s.cover).exists() {
+            m.insert("mpris:artUrl".to_string(), Value::from(format!("file://{}", s.cover)));
         }
         m
     }
@@ -124,4 +135,4 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
-}
+}systemctl --user restart cmus-mpris.service

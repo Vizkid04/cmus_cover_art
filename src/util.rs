@@ -5,7 +5,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 pub const CACHE_DIR: &str = "/home/vizkid/.config/cmus/cmus_cover_art/target/release/.cover";
-pub const COVER_PATH: &str = "/home/vizkid/.config/cmus/cmus_cover_art/target/release/.cover/current.png";
+pub const COVER_0: &str = "/home/vizkid/.config/cmus/cmus_cover_art/target/release/.cover/cover_0.png";
+pub const COVER_1: &str = "/home/vizkid/.config/cmus/cmus_cover_art/target/release/.cover/cover_1.png";
 pub const METADATA_PATH: &str = "/home/vizkid/.config/cmus/cmus_cover_art/target/release/.cover/metadata.txt";
 pub const FALLBACK_IMAGE: &str = "/home/vizkid/.config/cmus/cmus_cover_art/Violet_Evergarden.jpg";
 
@@ -17,12 +18,13 @@ pub struct TrackInfo {
     pub artist: String,
     pub album: String,
     pub duration: String,
+    pub cover: String,
 }
 
 pub fn write_metadata(info: &TrackInfo) {
     let content = format!(
-        "status={}\nfile={}\ntitle={}\nartist={}\nalbum={}\nduration={}\n",
-        info.status, info.file, info.title, info.artist, info.album, info.duration
+        "status={}\nfile={}\ntitle={}\nartist={}\nalbum={}\nduration={}\ncover={}\n",
+        info.status, info.file, info.title, info.artist, info.album, info.duration, info.cover
     );
     let _ = fs::write(METADATA_PATH, content);
 }
@@ -39,6 +41,7 @@ pub fn read_metadata() -> TrackInfo {
                     "artist"   => info.artist = value.to_string(),
                     "album"    => info.album = value.to_string(),
                     "duration" => info.duration = value.to_string(),
+                    "cover"    => info.cover = value.to_string(),
                     _ => {}
                 }
             }
@@ -47,9 +50,9 @@ pub fn read_metadata() -> TrackInfo {
     info
 }
 
-pub fn extract_cover(input: &str) -> bool {
+pub fn extract_cover(input: &str, output: &str) -> bool {
     Command::new("ffmpeg")
-        .args(["-loglevel", "error", "-y", "-i", input, "-map", "0:v:0", "-frames:v", "1", COVER_PATH])
+        .args(["-loglevel", "error", "-y", "-i", input, "-map", "0:v:0", "-frames:v", "1", output])
         .status()
         .map(|s| s.success())
         .unwrap_or(false)
