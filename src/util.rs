@@ -27,9 +27,11 @@ pub fn write_metadata(info: &TrackInfo) {
         "status={}\nfile={}\ntitle={}\nartist={}\nalbum={}\nduration={}\ncover={}\n",
         info.status, info.file, info.title, info.artist, info.album, info.duration, info.cover
     );
-    let tmp_path = format!("{}.tmp", METADATA_PATH);
+    let tmp_path = format!("{}.{}.tmp", METADATA_PATH, std::process::id());
     if fs::write(&tmp_path, content).is_ok() {
-        let _ = fs::rename(&tmp_path, METADATA_PATH);
+        if fs::rename(&tmp_path, METADATA_PATH).is_err() {
+            let _ = fs::remove_file(&tmp_path);
+        }
     }
 }
 
@@ -54,8 +56,18 @@ pub fn read_metadata() -> TrackInfo {
     info
 }
 
+pub fn copy_atomic(src: &Path, dst: &str) -> bool {
+    let tmp = format!("{}.{}.tmp", dst, std::process::id());
+    if fs::copy(src, &tmp).is_ok() && fs::rename(&tmp, dst).is_ok() {
+        true
+    } else {
+        let _ = fs::remove_file(&tmp);
+        false
+    }
+}
+
 pub fn extract_cover(input: &str, output: &str) -> bool {
-    let tmp_output = format!("{}.tmp.png", output);
+    let tmp_output = format!("{}.{}.tmp.png", output, std::process::id());
     let ok = Command::new("ffmpeg")
         .args(["-loglevel", "error", "-y", "-i", input, "-map", "0:v:0", "-frames:v", "1", &tmp_output])
         .status()

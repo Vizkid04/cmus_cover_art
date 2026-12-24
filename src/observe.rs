@@ -1,5 +1,5 @@
 mod util;
-use util::{extract_cover, read_metadata, write_metadata, CACHE_DIR, COVER_0, COVER_1, FALLBACK_IMAGE, TrackInfo};
+use util::{copy_atomic, extract_cover, read_metadata, write_metadata, CACHE_DIR, COVER_0, COVER_1, FALLBACK_IMAGE, TrackInfo};
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -28,6 +28,7 @@ fn main() {
             .status();
     }
 
+    // Toggle target image file between COVER_0 and COVER_1 to force QML image reload
     let prev_meta = read_metadata();
     let target_cover = if prev_meta.cover == COVER_0 { COVER_1 } else { COVER_0 };
 
@@ -39,18 +40,16 @@ fn main() {
             let cover_jpg = file_dir.join("cover.jpg");
             let folder_jpg = file_dir.join("folder.jpg");
 
-            if cover_jpg.exists() {
-                let _ = fs::copy(cover_jpg, target_cover);
+            if cover_jpg.exists() && copy_atomic(&cover_jpg, target_cover) {
                 cover_resolved = true;
-            } else if folder_jpg.exists() {
-                let _ = fs::copy(folder_jpg, target_cover);
+            } else if folder_jpg.exists() && copy_atomic(&folder_jpg, target_cover) {
                 cover_resolved = true;
             }
         }
     }
 
     if !cover_resolved {
-        let _ = fs::copy(FALLBACK_IMAGE, target_cover);
+        let _ = copy_atomic(Path::new(FALLBACK_IMAGE), target_cover);
     }
 
     info.cover = target_cover.to_string();
