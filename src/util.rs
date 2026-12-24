@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -54,28 +55,59 @@ pub fn read_metadata() -> TrackInfo {
 }
 
 pub fn extract_cover(input: &str, output: &str) -> bool {
-    Command::new("ffmpeg")
-        .args(["-loglevel", "error", "-y", "-i", input, "-map", "0:v:0", "-frames:v", "1", output])
+    let tmp_output = format!("{}.tmp.png", output);
+    let ok = Command::new("ffmpeg")
+        .args(["-loglevel", "error", "-y", "-i", input, "-map", "0:v:0", "-frames:v", "1", &tmp_output])
         .status()
         .map(|s| s.success())
-        .unwrap_or(false)
+        .unwrap_or(false);
+
+    if ok && fs::rename(&tmp_output, output).is_ok() {
+        true
+    } else {
+        let _ = fs::remove_file(&tmp_output);
+        false
+    }
 }
 
 pub fn show_image(path: &str) {
-    let target = if Path::new(path).exists() { path } else { FALLBACK_IMAGE };
-    let mut magick = Command::new("magick")
-        .args([target, "-resize", "800x800!", "png:-"])
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("Failed to execute magick");
+    let target = if Path::new(path).exists() && fs::metadata(path).map(|m| m.len() > 0).unwrap_or(false) {
+        path
+    } else {
+        FALLBACK_IMAGE
+    };
 
-    if let Some(stdout) = magick.stdout.take() {
-        let _ = Command::new("kitten")
-            .args(["icat", "--place=65x60@3x1", "--stdin=yes"])
-            .stdin(stdout)
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .status();
+    // Render completely into memory first so kitten icat never gets an empty/EOF stream
+    let output = match Command::new("magick")
+        .args([target, "-resize", "800x800!", "png:-"])
+        .output()
+    {
+        Ok(out) if out.status.success() && !out.stdout.is_empty() => out.stdout,
+        _ => {
+            if target != FALLBACK_IMAGE {
+                match Command::new("magick")
+                    .args([FALLBACK_IMAGE, "-resize", "800x800!", "png:-"])
+                    .output()
+                {
+                    Ok(out) if out.status.success() && !out.stdout.is_empty() => out.stdout,
+                    _ => return,
+                }
+            } else {
+                return;
+            }
+        }
+    };
+
+    if let Ok(mut icat) = Command::new("kitten")
+        .args(["icat", "--place=65x60@3x1", "--stdin=yes"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .spawn()
+    {
+        if let Some(mut stdin) = icat.stdin.take() {
+            let _ = stdin.write_all(&output);
+        }
+        let _ = icat.wait();
     }
-    let _ = magick.wait();
 }
