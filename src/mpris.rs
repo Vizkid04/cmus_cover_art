@@ -135,4 +135,4 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
-}systemctl --user restart cmus-mpris.service
+}

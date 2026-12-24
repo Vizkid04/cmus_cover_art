@@ -11,17 +11,19 @@ fn clear_screen() {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     clear_screen();
-    
+
     let initial_meta = read_metadata();
     let mut last_track_id = format!("{}{}", initial_meta.file, initial_meta.status);
-    show_image(&initial_meta.cover);
+    if !initial_meta.cover.is_empty() {
+        show_image(&initial_meta.cover);
+    }
 
     let (tx, rx) = channel();
     let mut watcher = RecommendedWatcher::new(
         move |res| { let _ = tx.send(res); },
         Config::default()
     )?;
-    
+
     watcher.watch(Path::new(CACHE_DIR), RecursiveMode::NonRecursive)?;
 
     for event in rx.into_iter().flatten() {
@@ -29,8 +31,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             && matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_))
         {
             let current_meta = read_metadata();
+            if current_meta.cover.is_empty() {
+                continue;
+            }
+
             let current_track_id = format!("{}{}", current_meta.file, current_meta.status);
-            
+
             if current_track_id != last_track_id {
                 last_track_id = current_track_id;
                 clear_screen();

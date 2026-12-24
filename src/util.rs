@@ -26,7 +26,10 @@ pub fn write_metadata(info: &TrackInfo) {
         "status={}\nfile={}\ntitle={}\nartist={}\nalbum={}\nduration={}\ncover={}\n",
         info.status, info.file, info.title, info.artist, info.album, info.duration, info.cover
     );
-    let _ = fs::write(METADATA_PATH, content);
+    let tmp_path = format!("{}.tmp", METADATA_PATH);
+    if fs::write(&tmp_path, content).is_ok() {
+        let _ = fs::rename(&tmp_path, METADATA_PATH);
+    }
 }
 
 pub fn read_metadata() -> TrackInfo {
